@@ -4,8 +4,11 @@ from aiohttp import web
 from aiogram import Bot, Dispatcher, types
 from aiogram.filters import Command, CommandStart
 from google import genai
-from config import BOT_TOKEN
 
+# 1. @BotFather dan olingan ENG OXIRGI tokenni shu yerga qo'ying:
+BOT_TOKEN = "9207278061:AAEJGuO-JIHF-6hprRlTl0Y0wWVPyK5i8A4"
+
+# 2. Google AI Studio dan olingan Gemini API kalitini shu yerga qo'ying:
 GEMINI_API_KEY = "AQ.Ab8RN6IR-Ww6EiGkhP6--UqmeO4sk6mFlyeeGlibu_WNYWOuPw"
 
 dp = Dispatcher()
@@ -99,9 +102,9 @@ async def start_web_server():
 
 
 async def main():
-    token = os.getenv("BOT_TOKEN") or BOT_TOKEN
-    if token == "BU_YERGA_BOTFATHER_TOKENINI_YOZING" or not token:
-        raise ValueError("BOT_TOKEN kiritilmagan!")
+    token = (os.getenv("BOT_TOKEN") or BOT_TOKEN or "").strip()
+    if not token or token == "SIZNING_BOT_TOKENINGIZ":
+        raise ValueError("BOT_TOKEN kiritilmagan! Kod ichidagi BOT_TOKEN ni to'ldiring.")
 
     print("Web server va bot ishga tushmoqda...", flush=True)
     bot = Bot(token=token)
