@@ -1,89 +1,95 @@
 import asyncio
 import os
-import tempfile
 from aiohttp import web
 from aiogram import Bot, Dispatcher, types
-from aiogram.filters import CommandStart
-import static_ffmpeg
-import yt_dlp
+from aiogram.filters import Command, CommandStart
+from google import genai
 from config import BOT_TOKEN
 
 dp = Dispatcher()
 
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+if not GEMINI_API_KEY:
+    try:
+        from config import GEMINI_API_KEY as CONFIG_GEMINI_KEY
+        GEMINI_API_KEY = (CONFIG_GEMINI_KEY or "").strip()
+    except ImportError:
+        pass
 
-def _download_mp3_sync(query: str, out_dir: str) -> str:
-    # static_ffmpeg orqali ffmpeg/ffprobe yo'llarini sozlaydi
-    static_ffmpeg.add_paths()
+if not GEMINI_API_KEY:
+    raise ValueError("GEMINI_API_KEY muhit o'zgaruvchisi kiritilmagan!")
 
-    out_tmpl = os.path.join(out_dir, "%(title).80s.%(ext)s")
-    ydl_opts = {
-        "format": "bestaudio/best",
-        "noplaylist": True,
-        "quiet": True,
-        "no_warnings": True,
-        "default_search": "ytsearch1",
-        "outtmpl": out_tmpl,
-        "user_agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
-        "extractor_args": {
-            "youtube": {
-                "player_client": ["android", "mweb", "web"],
-            }
-        },
-        "postprocessors": [
-            {
-                "key": "FFmpegExtractAudio",
-                "preferredcodec": "mp3",
-                "preferredquality": "192",
-            }
-        ],
-    }
+gemini_client = genai.Client(api_key=GEMINI_API_KEY)
+MODEL_NAME = "gemini-2.5-flash"
 
-    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-        info = ydl.extract_info(query, download=True)
-        if "entries" in info and info["entries"]:
-            info = info["entries"][0]
+SYSTEM_PROMPT = (
+    "Sen foydalanuvchiga har qanday savolda yordam beradigan aqlli, samimiy "
+    "va aniq AI yordamchisan. Javoblarni tabiiy va tushunarli o'zbek tilida ber."
+)
 
-        base_path = ydl.prepare_filename(info)
-        mp3_path = os.path.splitext(base_path)[0] + ".mp3"
-        if os.path.exists(mp3_path):
-            return mp3_path
+user_histories: dict[int, list[dict[str, str]]] = {}
 
-        for fname in os.listdir(out_dir):
-            if fname.lower().endswith(".mp3"):
-                return os.path.join(out_dir, fname)
 
-    raise FileNotFoundError("MP3 fayl yaratilmadi.")
+def _ask_gemini_sync(user_id: int, user_text: str) -> str:
+    history = user_histories.setdefault(user_id, [])
+    history.append({"role": "user", "text": user_text})
+    history = history[-10:]
+    user_histories[user_id] = history
+
+    contents = [
+        f"{'Foydalanuvchi' if item['role'] == 'user' else 'Yordamchi'}: {item['text']}"
+        for item in history
+    ]
+
+    response = gemini_client.models.generate_content(
+        model=MODEL_NAME,
+        contents=contents,
+        config={"system_instruction": SYSTEM_PROMPT},
+    )
+    reply_text = (response.text or "").strip() or "Javob shakllantira olmadim, qaytadan yozib ko'ring."
+    history.append({"role": "assistant", "text": reply_text})
+    user_histories[user_id] = history[-10:]
+    return reply_text
+
+
+async def _send_long_message(message: types.Message, text: str):
+    chunk_size = 4000
+    for i in range(0, len(text), chunk_size):
+        await message.answer(text[i : i + chunk_size])
 
 
 @dp.message(CommandStart())
 async def cmd_start(message: types.Message):
+    if message.from_user:
+        user_histories.pop(message.from_user.id, None)
     await message.answer(
-        "Salom! Qo'shiq nomini yozing, topib MP3 qilib berishga harakat qilaman."
+        "Salom! Men savollaringizga javob beradigan AI yordamchiman.\n"
+        "Xohlagan mavzuda savol bering — /clear buyrug'i esa suhbat tarixini tozalaydi."
     )
 
 
+@dp.message(Command("clear"))
+async def cmd_clear(message: types.Message):
+    if message.from_user:
+        user_histories.pop(message.from_user.id, None)
+    await message.answer("🧹 Suhbat tarixi tozalandi. Yangi savol berishingiz mumkin!")
+
+
 @dp.message()
-async def handle_song_request(message: types.Message):
-    query = (message.text or "").strip()
-    if not query:
-        await message.answer("Iltimos, qo'shiq nomini matn ko'rinishida yozing.")
+async def handle_question(message: types.Message):
+    text = (message.text or "").strip()
+    if not text:
+        await message.answer("Iltimos, savolingizni matn ko'rinishida yozing.")
         return
 
-    status_msg = await message.answer(f"🔍 «{query}» qidirilmoqda va MP3 ga o'tkazilmoqda...")
+    user_id = message.from_user.id if message.from_user else 0
+    await message.bot.send_chat_action(chat_id=message.chat.id, action="typing")
 
     try:
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            mp3_path = await asyncio.to_thread(_download_mp3_sync, query, tmp_dir)
-            audio_file = types.FSInputFile(mp3_path)
-            await message.answer_audio(
-                audio=audio_file,
-                caption=f"🎵 {query}",
-            )
-        await status_msg.delete()
+        answer = await asyncio.to_thread(_ask_gemini_sync, user_id, text)
+        await _send_long_message(message, answer)
     except Exception as e:
-        await status_msg.edit_text(
-            f"❌ Kechirasiz, yuklab bo'lmadi. Boshqa aniqroq qo'shiq nomi bilan urinib ko'ring.\nSabab: {e}"
-        )
+        await message.answer(f"❌ Javob olishda xatolik yuz berdi:\n{e}")
 
 
 async def health_check(request: web.Request):
@@ -103,10 +109,11 @@ async def start_web_server():
 
 
 async def main():
-    if BOT_TOKEN == "BU_YERGA_BOTFATHER_TOKENINI_YOZING" or not BOT_TOKEN:
+    token = os.getenv("BOT_TOKEN") or BOT_TOKEN
+    if token == "BU_YERGA_BOTFATHER_TOKENINI_YOZING" or not token:
         raise ValueError("BOT_TOKEN kiritilmagan!")
 
-    bot = Bot(token=BOT_TOKEN)
+    bot = Bot(token=token)
     await start_web_server()
     await dp.start_polling(bot)
 
