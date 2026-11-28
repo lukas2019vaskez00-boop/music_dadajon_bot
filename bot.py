@@ -6,7 +6,7 @@ from aiogram.filters import Command, CommandStart
 from google import genai
 
 # 1. @BotFather dan olingan ENG OXIRGI tokenni shu yerga qo'ying:
-BOT_TOKEN = "9207278061:AAEJGuO-JIHF-6hprRlTl0Y0wWVPyK5i8A4"
+BOT_TOKEN = "9207278061:AAHZ-Qaul05Xky_qJKXqoGR-LCLDbY4CCqY"
 
 # 2. Google AI Studio dan olingan Gemini API kalitini shu yerga qo'ying:
 GEMINI_API_KEY = "AQ.Ab8RN6IR-Ww6EiGkhP6--UqmeO4sk6mFlyeeGlibu_WNYWOuPw"
