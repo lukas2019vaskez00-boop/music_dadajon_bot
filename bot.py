@@ -10,7 +10,7 @@ BOT_TOKEN = "9207278061:AAHn7WWfc9v8uZjEuA5qY6VecZlLjwQDji8"
 
 # 2. Groq API kaliti Render Environment -> GROQ_API_KEY orqali olinadi:
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
-MODEL_NAME = "llama-3.3-70b-versatile"
+MODEL_NAME = "llama-3.1-8b-instant"
 
 SYSTEM_PROMPT = (
     "Sen foydalanuvchiga har qanday savolda yordam beradigan aqlli, samimiy "
