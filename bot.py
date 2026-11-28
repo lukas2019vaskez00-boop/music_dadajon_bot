@@ -1,6 +1,5 @@
 import asyncio
 import os
-from aiohttp import web
 from aiogram import Bot, Dispatcher, types
 from aiogram.filters import Command, CommandStart
 from google import genai
@@ -82,29 +81,14 @@ async def handle_question(message: types.Message):
         await message.answer(f"❌ Javob olishda xatolik yuz berdi:\n{e}")
 
 
-async def health_check(request: web.Request):
-    return web.Response(text="Bot is running")
-
-
-async def start_web_server():
-    app = web.Application()
-    app.router.add_get("/", health_check)
-    app.router.add_get("/health", health_check)
-
-    runner = web.AppRunner(app)
-    await runner.setup()
-    port = int(os.getenv("PORT", "10000"))
-    site = web.TCPSite(runner, "0.0.0.0", port)
-    await site.start()
-
-
 async def main():
     token = os.getenv("BOT_TOKEN") or BOT_TOKEN
     if token == "BU_YERGA_BOTFATHER_TOKENINI_YOZING" or not token:
         raise ValueError("BOT_TOKEN kiritilmagan!")
 
+    print("Bot ishga tushmoqda...", flush=True)
     bot = Bot(token=token)
-    await start_web_server()
+    await bot.delete_webhook(drop_pending_updates=True)
     await dp.start_polling(bot)
 
 
