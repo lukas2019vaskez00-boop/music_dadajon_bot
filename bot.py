@@ -3,44 +3,49 @@ import os
 from aiohttp import web
 from aiogram import Bot, Dispatcher, types
 from aiogram.filters import Command, CommandStart
-from google import genai
+from groq import Groq
 
-# 1. @BotFather dan olingan ENG OXIRGI tokenni shu yerga qo'ying:
-BOT_TOKEN = "9207278061:AAHZ-Qaul05Xky_qJKXqoGR-LCLDbY4CCqY"
+# 1. @BotFather dan olingan token (yoki Render Environment -> BOT_TOKEN):
+BOT_TOKEN = "9207278061:AAHn7WWfc9v8uZjEuA5qY6VecZlLjwQDji8"
 
-# 2. Google AI Studio dan olingan Gemini API kalitini shu yerga qo'ying:
-GEMINI_API_KEY = ""
-
-dp = Dispatcher()
-gemini_client = genai.Client(api_key=GEMINI_API_KEY)
-MODEL_NAME = "gemini-3.8-flash"
+# 2. Groq API kaliti Render Environment -> GROQ_API_KEY orqali olinadi:
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
+MODEL_NAME = "llama-3.3-70b-versatile"
 
 SYSTEM_PROMPT = (
     "Sen foydalanuvchiga har qanday savolda yordam beradigan aqlli, samimiy "
     "va aniq AI yordamchisan. Javoblarni tabiiy va tushunarli o'zbek tilida ber."
 )
 
+dp = Dispatcher()
+groq_client = Groq(api_key=GROQ_API_KEY) if GROQ_API_KEY else None
 user_histories: dict[int, list[dict[str, str]]] = {}
 
 
-def _ask_gemini_sync(user_id: int, user_text: str) -> str:
+def _ask_groq_sync(user_id: int, user_text: str) -> str:
+    api_key = (os.getenv("GROQ_API_KEY") or GROQ_API_KEY or "").strip()
+    if not api_key:
+        raise ValueError("GROQ_API_KEY topilmadi! Render Environment ga GROQ_API_KEY ni kiriting.")
+
+    client = groq_client if (groq_client and api_key == GROQ_API_KEY) else Groq(api_key=api_key)
+
     history = user_histories.setdefault(user_id, [])
-    history.append({"role": "user", "text": user_text})
+    history.append({"role": "user", "content": user_text})
     history = history[-10:]
     user_histories[user_id] = history
 
-    contents = [
-        f"{'Foydalanuvchi' if item['role'] == 'user' else 'Yordamchi'}: {item['text']}"
-        for item in history
-    ]
+    messages = [{"role": "system", "content": SYSTEM_PROMPT}] + history
 
-    response = gemini_client.models.generate_content(
+    response = client.chat.completions.create(
         model=MODEL_NAME,
-        contents=contents,
-        config={"system_instruction": SYSTEM_PROMPT},
+        messages=messages,
+        temperature=0.7,
     )
-    reply_text = (response.text or "").strip() or "Javob shakllantira olmadim, qaytadan yozib ko'ring."
-    history.append({"role": "assistant", "text": reply_text})
+    reply_text = (response.choices[0].message.content or "").strip()
+    if not reply_text:
+        reply_text = "Javob shakllantira olmadim, qaytadan yozib ko'ring."
+
+    history.append({"role": "assistant", "content": reply_text})
     user_histories[user_id] = history[-10:]
     return reply_text
 
@@ -79,7 +84,7 @@ async def handle_question(message: types.Message):
     await message.bot.send_chat_action(chat_id=message.chat.id, action="typing")
 
     try:
-        answer = await asyncio.to_thread(_ask_gemini_sync, user_id, text)
+        answer = await asyncio.to_thread(_ask_groq_sync, user_id, text)
         await _send_long_message(message, answer)
     except Exception as e:
         await message.answer(f"❌ Javob olishda xatolik yuz berdi:\n{e}")
