@@ -23,6 +23,12 @@ def _download_mp3_sync(query: str, out_dir: str) -> str:
         "no_warnings": True,
         "default_search": "ytsearch1",
         "outtmpl": out_tmpl,
+        "user_agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
+        "extractor_args": {
+            "youtube": {
+                "player_client": ["android", "mweb", "web"],
+            }
+        },
         "postprocessors": [
             {
                 "key": "FFmpegExtractAudio",
