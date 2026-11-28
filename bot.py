@@ -13,7 +13,7 @@ GEMINI_API_KEY = "AIzaSyApTO5VoLVKjJsVOSXq4JrGcftoFbLKo5c"
 
 dp = Dispatcher()
 gemini_client = genai.Client(api_key=GEMINI_API_KEY)
-MODEL_NAME = "gemini-2.5-flash"
+MODEL_NAME = "gemini-3.8-flash"
 
 SYSTEM_PROMPT = (
     "Sen foydalanuvchiga har qanday savolda yordam beradigan aqlli, samimiy "
