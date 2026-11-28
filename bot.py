@@ -1,3 +1,4 @@
+
 import asyncio
 import os
 from aiohttp import web
@@ -5,12 +6,8 @@ from aiogram import Bot, Dispatcher, types
 from aiogram.filters import Command, CommandStart
 from groq import Groq
 
-# 1. @BotFather dan olingan token (yoki Render Environment -> BOT_TOKEN):
 BOT_TOKEN = "9207278061:AAHn7WWfc9v8uZjEuA5qY6VecZlLjwQDji8"
-
-# 2. Groq API kaliti Render Environment -> GROQ_API_KEY orqali olinadi:
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
-MODEL_NAME = "llama-3.1-8b-instant"
 
 SYSTEM_PROMPT = (
     "Sen foydalanuvchiga har qanday savolda yordam beradigan aqlli, samimiy "
@@ -18,8 +15,40 @@ SYSTEM_PROMPT = (
 )
 
 dp = Dispatcher()
-groq_client = Groq(api_key=GROQ_API_KEY) if GROQ_API_KEY else None
 user_histories: dict[int, list[dict[str, str]]] = {}
+_cached_model: str | None = None
+
+
+def _pick_working_model(client: Groq) -> str:
+    global _cached_model
+    if _cached_model:
+        return _cached_model
+
+    models = client.models.list()
+    available = [
+        getattr(m, "id", "")
+        for m in getattr(models, "data", [])
+        if getattr(m, "id", "")
+    ]
+
+    # Matnli modellarni saralab olamiz (ovoz va rasm guard modellarini chetlab)
+    skip_words = ("whisper", "guard", "tts", "playai", "distil")
+    chat_models = [
+        m for m in available if not any(w in m.lower() for w in skip_words)
+    ]
+
+    if not chat_models:
+        raise ValueError(f"Groq akkauntda matnli model topilmadi. Mavjud modellar: {available}")
+
+    # Kattaroq/yaxshiroq modellarni birinchi o'ringa qo'yamiz
+    for preferred in ("70b", "120b", "32b", "versatile", "instant", "qwen", "llama", "gemma"):
+        for m in chat_models:
+            if preferred in m.lower():
+                _cached_model = m
+                return m
+
+    _cached_model = chat_models[0]
+    return _cached_model
 
 
 def _ask_groq_sync(user_id: int, user_text: str) -> str:
@@ -27,7 +56,8 @@ def _ask_groq_sync(user_id: int, user_text: str) -> str:
     if not api_key:
         raise ValueError("GROQ_API_KEY topilmadi! Render Environment ga GROQ_API_KEY ni kiriting.")
 
-    client = groq_client if (groq_client and api_key == GROQ_API_KEY) else Groq(api_key=api_key)
+    client = Groq(api_key=api_key)
+    model_name = _pick_working_model(client)
 
     history = user_histories.setdefault(user_id, [])
     history.append({"role": "user", "content": user_text})
@@ -37,7 +67,7 @@ def _ask_groq_sync(user_id: int, user_text: str) -> str:
     messages = [{"role": "system", "content": SYSTEM_PROMPT}] + history
 
     response = client.chat.completions.create(
-        model=MODEL_NAME,
+        model=model_name,
         messages=messages,
         temperature=0.7,
     )
@@ -109,7 +139,7 @@ async def start_web_server():
 async def main():
     token = (os.getenv("BOT_TOKEN") or BOT_TOKEN or "").strip()
     if not token or token == "SIZNING_BOT_TOKENINGIZ":
-        raise ValueError("BOT_TOKEN kiritilmagan! Kod ichidagi BOT_TOKEN ni to'ldiring.")
+        raise ValueError("BOT_TOKEN kiritilmagan!")
 
     print("Web server va bot ishga tushmoqda...", flush=True)
     bot = Bot(token=token)
