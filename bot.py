@@ -9,7 +9,7 @@ from google import genai
 BOT_TOKEN = "9207278061:AAHZ-Qaul05Xky_qJKXqoGR-LCLDbY4CCqY"
 
 # 2. Google AI Studio dan olingan Gemini API kalitini shu yerga qo'ying:
-GEMINI_API_KEY = "AIzaSyApTO5VoLVKjJsVOSXq4JrGcftoFbLKo5c"
+GEMINI_API_KEY = ""
 
 dp = Dispatcher()
 gemini_client = genai.Client(api_key=GEMINI_API_KEY)
