@@ -6,19 +6,9 @@ from aiogram.filters import Command, CommandStart
 from google import genai
 from config import BOT_TOKEN
 
+GEMINI_API_KEY = "AQ.Ab8RN6IR-Ww6EiGkhP6--UqmeO4sk6mFlyeeGlibu_WNYWOuPw"
+
 dp = Dispatcher()
-
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
-if not GEMINI_API_KEY:
-    try:
-        from config import GEMINI_API_KEY as CONFIG_GEMINI_KEY
-        GEMINI_API_KEY = (CONFIG_GEMINI_KEY or "").strip()
-    except ImportError:
-        pass
-
-if not GEMINI_API_KEY:
-    raise ValueError("GEMINI_API_KEY muhit o'zgaruvchisi kiritilmagan!")
-
 gemini_client = genai.Client(api_key=GEMINI_API_KEY)
 MODEL_NAME = "gemini-2.5-flash"
 
